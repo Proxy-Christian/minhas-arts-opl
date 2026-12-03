@@ -1,0 +1,50 @@
+name: Organizar ARTs
+
+on:
+  workflow_dispatch:
+    inputs:
+      apagar_zip:
+        description: "Apagar as partes do zip (downloaded_rom.zip.t0.*) depois de organizar?"
+        default: "true"
+        type: choice
+        options: ["true", "false"]
+
+permissions:
+  contents: write
+
+jobs:
+  organizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Juntar e extrair o zip
+        run: |
+          set -e
+          ls downloaded_rom.zip.t0.* >/dev/null
+          cat downloaded_rom.zip.t0.* > /tmp/rom.zip
+          mkdir -p /tmp/o1 /tmp/o2
+          unzip -q /tmp/rom.zip -d /tmp/o1
+          inner=$(find /tmp/o1 -iname '*.zip' | head -1)
+          if [ -n "$inner" ]; then unzip -q "$inner" -d /tmp/o2; else cp -r /tmp/o1/. /tmp/o2/; fi
+          src=$(find /tmp/o2 -type d -name ART | head -1)
+          test -n "$src"
+          echo "Pasta ART encontrada: $src"
+          mkdir -p ART
+          cp -rf "$src"/. ART/
+          rm -f ART/Thumbs.db ART/.DS_Store
+          # lista de arquivos (facilita conferir)
+          (cd ART && ls -1 | grep -v '^index.txt$' | sort > index.txt)
+          echo "Arquivos em ART: $(wc -l < ART/index.txt)"
+
+      - name: Apagar as partes do zip
+        if: ${{ inputs.apagar_zip == 'true' }}
+        run: git rm -q downloaded_rom.zip.t0.*
+
+      - name: Salvar no repositório
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -m "Organizar ARTs na pasta ART/" || echo "Nada a salvar"
+          git push
